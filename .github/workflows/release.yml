@@ -1,0 +1,89 @@
+name: samtube Android
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout bundled source
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        # Dependencies are vendored in this source, not empty git submodules.
+      - name: Set up JDK 21
+        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654
+        with:
+          java-version: '21'
+          distribution: temurin
+          cache: gradle
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install required SDK
+        run: sdkmanager 'platforms;android-37' 'build-tools;37.0.0' 'ndk;21.0.6113669'
+      - name: Configure fork links and verify release tools
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          python3 tools/configure_samtube.py --repo "$REPO"
+          python3 -m unittest discover -s tools -p 'test_samtube*.py' -v
+      - name: Configure signing for tagged releases only
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for key in SIGNING_KEY KEY_STORE_PASSWORD ALIAS KEY_PASSWORD; do
+            if [ -z "${!key}" ]; then echo "::error::Required signing secret $key is missing"; exit 1; fi
+          done
+          printf '%s' "$SIGNING_KEY" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$KEY_STORE_PASSWORD"
+            echo "keyAlias=$ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > keystore.properties
+      - name: Build debug APK on manual run
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          chmod +x gradlew
+          ./gradlew :mobile:assembleStmobileDebug --no-daemon --max-workers=2 -PsamtubeRepository="$GITHUB_REPOSITORY"
+      - name: Test and build signed release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          chmod +x gradlew
+          ./gradlew :mobile:testStmobileReleaseUnitTest :mobile:assembleStmobileRelease --no-daemon --max-workers=2 -PsamtubeRepository="$GITHUB_REPOSITORY"
+      - name: Collect APKs
+        run: |
+          mkdir -p dist
+          if [ "$GITHUB_EVENT_NAME" = 'workflow_dispatch' ]; then variant=stmobileDebug; else variant=stmobileRelease; fi
+          cp mobile/build/outputs/renamed_apks/"$variant"/*.apk dist/
+      - name: Save downloadable APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: samtube-apks-${{ github.run_number }}
+          path: dist/*.apk
+          if-no-files-found: error
+      - name: Publish signed release and updater feed
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          python3 tools/update_manifest.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" --dist dist --out dist/samtube.json
+          printf 'samtube black and gold edition.\n\nChoose universal if unsure which APK to install.\n' > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" dist/* --title "samtube ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA"
+      - name: Remove temporary signing files
+        if: always()
+        run: rm -f keystore.properties "$RUNNER_TEMP/release.jks"

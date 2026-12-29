@@ -1,0 +1,11 @@
+{
+  "SharedModules": {
+    "repository": "https://github.com/yashoncode/SharedModules",
+    "commit": "8a5175ebce3eb74536428d477b5ddf9b30e12225"
+  },
+  "MediaServiceCore": {
+    "repository": "https://github.com/yashoncode/MediaServiceCore",
+    "commit": "3787002cd87aa9d78475bd817202bd3f383a4fc6"
+  },
+  "note": "Source vendored; nested SharedModules is resolved from the sibling directory. Original licenses retained."
+}
