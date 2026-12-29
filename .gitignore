@@ -84,6 +84,3 @@ __pycache__/
 
 # MeeTube TV: its own git repo (a SmartTube clone), never part of the phone app
 /meetubetv/
-MediaServiceCore/youtubeapi/src/test/resources/youtube-requests.http 
-MediaServiceCore/youtubeapi/src/test/java/com/liskovsoft/youtubeapi/auth/V1/AuthApiTest.java 
-MediaServiceCore/youtubeapi/src/test/java/com/liskovsoft/youtubeapi/auth/V2/AuthApiTest.java
