@@ -26,8 +26,12 @@ jobs:
           cache: gradle
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
       - name: Install required SDK
-        run: sdkmanager 'platforms;android-37' 'build-tools;37.0.0' 'ndk;21.0.6113669'
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;21.0.6113669'
       - name: Configure fork links and verify release tools
         env:
           REPO: ${{ github.repository }}
